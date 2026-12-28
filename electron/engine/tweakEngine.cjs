@@ -239,6 +239,8 @@ const JUNK_TARGETS = [
   { id: 'nvidia_dxcache', path: () => path.join(os.homedir(), 'AppData', 'Local', 'NVIDIA', 'DXCache') },
   { id: 'nvidia_glcache', path: () => path.join(os.homedir(), 'AppData', 'Local', 'NVIDIA', 'GLCache') },
   { id: 'amd_dxcache', path: () => path.join(os.homedir(), 'AppData', 'Local', 'AMD', 'DxCache') },
+  { id: 'discord_cache', path: () => path.join(os.homedir(), 'AppData', 'Roaming', 'discord', 'Cache', 'Cache_Data') },
+  { id: 'steam_htmlcache', path: () => path.join(os.homedir(), 'AppData', 'Local', 'Steam', 'htmlcache', 'Cache', 'Cache_Data') },
   { id: 'crash_dumps', path: () => path.join(os.homedir(), 'AppData', 'Local', 'CrashDumps') },
 ];
 

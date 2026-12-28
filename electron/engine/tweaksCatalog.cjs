@@ -2110,6 +2110,409 @@ const TWEAKS = [
         : 'Дополнительный уровень безопасности (можно оставить включённым, если FPS устраивает).',
     }),
   },
+  // ===================== v1.1 REAL PERFORMANCE PACK (+11 → 80) =====================
+  {
+    id: 'gpu_msi_mode',
+    category: 'gpu',
+    title: 'MSI Mode для видеокарты (прерывания PCIe)',
+    description: 'Переключает видеокарту на Message Signaled Interrupts (MSISupported = 1) вместо устаревших общих прерываний. Снижает DPC-латентность и микрофризы.',
+    technicalDetail: 'HKLM\\SYSTEM\\CurrentControlSet\\Enum\\PCI\\<GPU>\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties → MSISupported = 1',
+    impact: 'critical',
+    risk: 'moderate',
+    requiresAdmin: true,
+    requiresReboot: true,
+    checkScript: `
+      $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.PNPDeviceID -match '^PCI\\\\VEN_(10DE|1002)' } | Select-Object -First 1
+      if (!$gpu) { $false } else {
+        $p = "HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\$($gpu.PNPDeviceID)\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties"
+        (Get-ItemProperty -Path $p -Name MSISupported -ErrorAction SilentlyContinue).MSISupported -eq 1
+      }
+    `,
+    applyScript: `
+      $gpus = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.PNPDeviceID -match '^PCI\\\\VEN_(10DE|1002)' }
+      foreach ($g in $gpus) {
+        $p = "HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\$($g.PNPDeviceID)\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties"
+        if (!(Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+        Set-ItemProperty -Path $p -Name 'MSISupported' -Type DWord -Value 1 -Force
+      }
+      'OK'
+    `,
+    revertScript: `
+      $gpus = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.PNPDeviceID -match '^PCI\\\\VEN_(10DE|1002)' }
+      foreach ($g in $gpus) {
+        $p = "HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\$($g.PNPDeviceID)\\Device Parameters\\Interrupt Management\\MessageSignaledInterruptProperties"
+        if (Test-Path $p) { Set-ItemProperty -Path $p -Name 'MSISupported' -Type DWord -Value 0 -Force }
+      }
+      'OK'
+    `,
+    matchHardware: (hw) => ({
+      recommended: hw.gpu?.vendor === 'NVIDIA' || hw.gpu?.vendor === 'AMD',
+      priority: hw.gpu?.vendor === 'NVIDIA' || hw.gpu?.vendor === 'AMD' ? 96 : 30,
+      reason: hw.gpu?.shortName
+        ? `Снижает задержку прерываний шины PCIe для ${hw.gpu.shortName}.`
+        : 'Актуально для дискретных видеокарт NVIDIA/AMD.',
+    }),
+  },
+  {
+    id: 'gpu_nvidia_p0_power',
+    category: 'gpu',
+    title: 'Фиксация состояния питания GPU (P0 / без ASPM)',
+    description: 'Отключает агрессивный сброс частот в простое (DisableDynamicPstate = 1) и энергосбережение шины ASPM (EnableAspm = 0) для стабильных 1% low FPS.',
+    technicalDetail: 'Display Class Key → DisableDynamicPstate = 1, EnableAspm = 0',
+    impact: 'high',
+    risk: 'moderate',
+    requiresAdmin: true,
+    requiresReboot: true,
+    checkScript: `
+      $keys = Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\\d{4}$' }
+      $found = $false
+      foreach ($k in $keys) {
+        $prop = Get-ItemProperty $k.PSPath -ErrorAction SilentlyContinue
+        if ($prop.DriverDesc -match 'NVIDIA|GeForce|Radeon|AMD' -and $prop.DisableDynamicPstate -eq 1) { $found = $true }
+      }
+      $found
+    `,
+    applyScript: `
+      $keys = Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\\d{4}$' }
+      foreach ($k in $keys) {
+        $prop = Get-ItemProperty $k.PSPath -ErrorAction SilentlyContinue
+        if ($prop.DriverDesc -match 'NVIDIA|GeForce|Radeon|AMD') {
+          Set-ItemProperty -Path $k.PSPath -Name 'DisableDynamicPstate' -Type DWord -Value 1 -Force
+          Set-ItemProperty -Path $k.PSPath -Name 'EnableAspm' -Type DWord -Value 0 -Force
+        }
+      }
+      'OK'
+    `,
+    revertScript: `
+      $keys = Get-ChildItem 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\\d{4}$' }
+      foreach ($k in $keys) {
+        $prop = Get-ItemProperty $k.PSPath -ErrorAction SilentlyContinue
+        if ($prop.DriverDesc -match 'NVIDIA|GeForce|Radeon|AMD') {
+          Remove-ItemProperty -Path $k.PSPath -Name 'DisableDynamicPstate' -ErrorAction SilentlyContinue
+          Remove-ItemProperty -Path $k.PSPath -Name 'EnableAspm' -ErrorAction SilentlyContinue
+        }
+      }
+      'OK'
+    `,
+    matchHardware: (hw) => ({
+      recommended: !hw.isLaptop && (hw.gpu?.vendor === 'NVIDIA' || hw.gpu?.vendor === 'AMD'),
+      priority: !hw.isLaptop && (hw.gpu?.vendor === 'NVIDIA' || hw.gpu?.vendor === 'AMD') ? 82 : 25,
+      reason: hw.isLaptop
+        ? 'На ноутбуках повышает нагрев и расход батареи — оставлено опционально.'
+        : `Убирает микропросадки частот при резких сценах на ${hw.gpu?.shortName || 'GPU'}.`,
+    }),
+  },
+  {
+    id: 'cpu_mitigations_spectre',
+    category: 'cpu',
+    title: 'Отключить митигации Spectre / Meltdown',
+    description: 'Отключает программные патчи безопасности от уязвимостей спекулятивного выполнения. Может ускорить I/O и CPU на 2–8% в играх. Снижает защиту от атак по сторонним каналам.',
+    technicalDetail: 'Memory Management → FeatureSettingsOverride = 3, FeatureSettingsOverrideMask = 3',
+    impact: 'high',
+    risk: 'advanced',
+    requiresAdmin: true,
+    requiresReboot: true,
+    checkScript: `
+      $p = Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management' -ErrorAction SilentlyContinue
+      ($p.FeatureSettingsOverride -eq 3 -and $p.FeatureSettingsOverrideMask -eq 3)
+    `,
+    applyScript: `
+      $p = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management'
+      Set-ItemProperty -Path $p -Name 'FeatureSettingsOverride' -Type DWord -Value 3 -Force
+      Set-ItemProperty -Path $p -Name 'FeatureSettingsOverrideMask' -Type DWord -Value 3 -Force
+      'OK'
+    `,
+    revertScript: `
+      $p = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management'
+      Remove-ItemProperty -Path $p -Name 'FeatureSettingsOverride' -ErrorAction SilentlyContinue
+      Remove-ItemProperty -Path $p -Name 'FeatureSettingsOverrideMask' -ErrorAction SilentlyContinue
+      'OK'
+    `,
+    matchHardware: (hw) => ({
+      recommended: false,
+      priority: 40,
+      reason: `Продвинутый твик для ${hw.cpu?.shortName || 'CPU'} — используйте только на личном игровом ПК.`,
+    }),
+  },
+  {
+    id: 'cpu_mmcss_nolazy',
+    category: 'cpu',
+    title: 'Отключить ленивый режим MMCSS (AlwaysOn)',
+    description: 'Заставляет планировщик мультимедиа Windows (MMCSS) постоянно работать в активном режиме без пауз переключения приоритетов игровых и аудио-потоков.',
+    technicalDetail: 'Multimedia\\SystemProfile → NoLazyMode = 1, AlwaysOn = 1',
+    impact: 'high',
+    risk: 'safe',
+    requiresAdmin: true,
+    requiresReboot: true,
+    checkScript: `
+      $p = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile' -ErrorAction SilentlyContinue
+      ($p.NoLazyMode -eq 1 -and $p.AlwaysOn -eq 1)
+    `,
+    applyScript: `
+      $p = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile'
+      if (!(Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+      Set-ItemProperty -Path $p -Name 'NoLazyMode' -Type DWord -Value 1 -Force
+      Set-ItemProperty -Path $p -Name 'AlwaysOn' -Type DWord -Value 1 -Force
+      'OK'
+    `,
+    revertScript: `
+      $p = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Multimedia\\SystemProfile'
+      if (Test-Path $p) {
+        Remove-ItemProperty -Path $p -Name 'NoLazyMode' -ErrorAction SilentlyContinue
+        Remove-ItemProperty -Path $p -Name 'AlwaysOn' -ErrorAction SilentlyContinue
+      }
+      'OK'
+    `,
+    matchHardware: () => ({
+      recommended: true,
+      priority: 86,
+      reason: 'Держит стабильный приоритет потоков игры и звука без периодических задержек.',
+    }),
+  },
+  {
+    id: 'ram_bits_store_manual',
+    category: 'ram',
+    title: 'Ручной BITS и запрет автозагрузок Store',
+    description: 'Переводит фоновую службу передачи BITS в ручной режим и отключает скрытое автообновление приложений Microsoft Store во время игры.',
+    technicalDetail: 'Set-Service BITS Manual && Policies\\WindowsStore → AutoDownload = 2',
+    impact: 'medium',
+    risk: 'safe',
+    requiresAdmin: true,
+    requiresReboot: false,
+    checkScript: `
+      $svc = Get-Service BITS -ErrorAction SilentlyContinue
+      $st = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\WindowsStore' -Name AutoDownload -ErrorAction SilentlyContinue).AutoDownload
+      (($svc.StartType -eq 'Manual') -and ($st -eq 2))
+    `,
+    applyScript: `
+      Set-Service -Name BITS -StartupType Manual -ErrorAction SilentlyContinue
+      $p = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\WindowsStore'
+      if (!(Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+      Set-ItemProperty -Path $p -Name 'AutoDownload' -Type DWord -Value 2 -Force
+      'OK'
+    `,
+    revertScript: `
+      Set-Service -Name BITS -StartupType AutomaticDelayedStart -ErrorAction SilentlyContinue
+      $p = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\WindowsStore'
+      if (Test-Path $p) { Remove-ItemProperty -Path $p -Name 'AutoDownload' -ErrorAction SilentlyContinue }
+      'OK'
+    `,
+    matchHardware: () => ({
+      recommended: true,
+      priority: 72,
+      reason: 'Исключает внезапные загрузки обновлений Store, нагружающих SSD и пинг.',
+    }),
+  },
+  {
+    id: 'storage_defrag_sched_off',
+    category: 'storage',
+    title: 'Отключить фоновую дефрагментацию по расписанию',
+    description: 'Выключает задачу планировщика ScheduledDefrag, чтобы Windows не запускала обслуживание диска в фоне посреди матча (ручной TRIM сохраняется).',
+    technicalDetail: 'Disable-ScheduledTask \\Microsoft\\Windows\\Defrag\\ScheduledDefrag',
+    impact: 'medium',
+    risk: 'safe',
+    requiresAdmin: true,
+    requiresReboot: false,
+    checkScript: `
+      $t = Get-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Defrag\\' -TaskName 'ScheduledDefrag' -ErrorAction SilentlyContinue
+      ($t -and $t.State -eq 'Disabled')
+    `,
+    applyScript: `
+      Disable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Defrag\\' -TaskName 'ScheduledDefrag' -ErrorAction SilentlyContinue | Out-Null
+      'OK'
+    `,
+    revertScript: `
+      Enable-ScheduledTask -TaskPath '\\Microsoft\\Windows\\Defrag\\' -TaskName 'ScheduledDefrag' -ErrorAction SilentlyContinue | Out-Null
+      'OK'
+    `,
+    matchHardware: (hw) => ({
+      recommended: !!hw.storage?.hasSsd,
+      priority: hw.storage?.hasSsd ? 74 : 45,
+      reason: hw.storage?.hasSsd
+        ? 'На SSD дефрагментация по расписанию не нужна и лишь создаёт лишние операции записи.'
+        : 'Убирает внезапную нагрузку на диск во время игр.',
+    }),
+  },
+  {
+    id: 'net_flow_control_off',
+    category: 'network',
+    title: 'Отключить Flow Control и PME на сетевой карте',
+    description: 'Выключает управление потоком (*FlowControl) и Wake-события PME на физическом адаптере, устраняя пауз-фреймы и всплески пинга.',
+    technicalDetail: 'Set-NetAdapterAdvancedProperty -RegistryKeyword *FlowControl / EnablePME = 0',
+    impact: 'high',
+    risk: 'safe',
+    requiresAdmin: true,
+    requiresReboot: false,
+    checkScript: `
+      $nic = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Radmin|Tailscale|Virtual|VPN' } | Select-Object -First 1
+      if (!$nic) { $false } else {
+        $p = Get-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*FlowControl','EnablePME' -ErrorAction SilentlyContinue
+        if (!$p) { $false } else { ($p | Where-Object { $_.RegistryValue -eq '0' }).Count -gt 0 }
+      }
+    `,
+    applyScript: `
+      $nics = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Radmin|Tailscale|Virtual|VPN' }
+      foreach ($n in $nics) {
+        foreach ($kw in @('*FlowControl','EnablePME')) {
+          Set-NetAdapterAdvancedProperty -Name $n.Name -RegistryKeyword $kw -RegistryValue 0 -NoRestart -ErrorAction SilentlyContinue
+        }
+      }
+      'OK'
+    `,
+    revertScript: `
+      $nics = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Radmin|Tailscale|Virtual|VPN' }
+      foreach ($n in $nics) {
+        Set-NetAdapterAdvancedProperty -Name $n.Name -RegistryKeyword '*FlowControl' -RegistryValue 3 -NoRestart -ErrorAction SilentlyContinue
+        Set-NetAdapterAdvancedProperty -Name $n.Name -RegistryKeyword 'EnablePME' -RegistryValue 1 -NoRestart -ErrorAction SilentlyContinue
+      }
+      'OK'
+    `,
+    matchHardware: () => ({
+      recommended: true,
+      priority: 81,
+      reason: 'Не трогает Radmin/Tailscale; убирает микропаузы Ethernet при обмене игровыми пакетами.',
+    }),
+  },
+  {
+    id: 'net_lso_off',
+    category: 'network',
+    title: 'Отключить Large Send Offload v2 (LSO)',
+    description: 'Отключает объединение исходящих TCP-пакетов (*LsoV2IPv4 / *LsoV2IPv6) на физической сетевой карте — пакеты уходят сразу без буферизации.',
+    technicalDetail: 'Set-NetAdapterAdvancedProperty -RegistryKeyword *LsoV2IPv4 / *LsoV2IPv6 = 0',
+    impact: 'medium',
+    risk: 'safe',
+    requiresAdmin: true,
+    requiresReboot: false,
+    checkScript: `
+      $nic = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Radmin|Tailscale|Virtual|VPN' } | Select-Object -First 1
+      if (!$nic) { $false } else {
+        $p = Get-NetAdapterAdvancedProperty -Name $nic.Name -RegistryKeyword '*LsoV2IPv4','*LsoV2IPv6' -ErrorAction SilentlyContinue
+        if (!$p) { $false } else { ($p | Where-Object { $_.RegistryValue -eq '0' }).Count -gt 0 }
+      }
+    `,
+    applyScript: `
+      $nics = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Radmin|Tailscale|Virtual|VPN' }
+      foreach ($n in $nics) {
+        foreach ($kw in @('*LsoV2IPv4','*LsoV2IPv6')) {
+          Set-NetAdapterAdvancedProperty -Name $n.Name -RegistryKeyword $kw -RegistryValue 0 -NoRestart -ErrorAction SilentlyContinue
+        }
+      }
+      'OK'
+    `,
+    revertScript: `
+      $nics = Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Radmin|Tailscale|Virtual|VPN' }
+      foreach ($n in $nics) {
+        foreach ($kw in @('*LsoV2IPv4','*LsoV2IPv6')) {
+          Set-NetAdapterAdvancedProperty -Name $n.Name -RegistryKeyword $kw -RegistryValue 1 -NoRestart -ErrorAction SilentlyContinue
+        }
+      }
+      'OK'
+    `,
+    matchHardware: () => ({
+      recommended: true,
+      priority: 75,
+      reason: 'Снижает джиттер исходящих игровых пакетов на гигабитных адаптерах.',
+    }),
+  },
+  {
+    id: 'priv_gamebar_tips_off',
+    category: 'privacy',
+    title: 'Отключить привязку Game Bar и советы Windows',
+    description: 'Отключает перехват кнопки геймпада Xbox Game Bar, рекламные уведомления Проводника и фоновые подсказки Microsoft.',
+    technicalDetail: 'GameBar\\UseNexusForGameBarEnabled=0, ShowSyncProviderNotifications=0, SubscribedContent-310093Enabled=0',
+    impact: 'medium',
+    risk: 'safe',
+    requiresAdmin: false,
+    requiresReboot: false,
+    checkScript: `
+      $gb = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\GameBar' -Name UseNexusForGameBarEnabled -ErrorAction SilentlyContinue).UseNexusForGameBarEnabled
+      $ex = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name ShowSyncProviderNotifications -ErrorAction SilentlyContinue).ShowSyncProviderNotifications
+      ($gb -eq 0 -and $ex -eq 0)
+    `,
+    applyScript: `
+      $p1 = 'HKCU:\\Software\\Microsoft\\GameBar'
+      if (!(Test-Path $p1)) { New-Item -Path $p1 -Force | Out-Null }
+      Set-ItemProperty -Path $p1 -Name 'UseNexusForGameBarEnabled' -Type DWord -Value 0 -Force
+      $p2 = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced'
+      if (!(Test-Path $p2)) { New-Item -Path $p2 -Force | Out-Null }
+      Set-ItemProperty -Path $p2 -Name 'ShowSyncProviderNotifications' -Type DWord -Value 0 -Force
+      $p3 = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager'
+      if (!(Test-Path $p3)) { New-Item -Path $p3 -Force | Out-Null }
+      Set-ItemProperty -Path $p3 -Name 'SubscribedContent-310093Enabled' -Type DWord -Value 0 -Force
+      'OK'
+    `,
+    revertScript: `
+      Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\GameBar' -Name 'UseNexusForGameBarEnabled' -Type DWord -Value 1 -Force -ErrorAction SilentlyContinue
+      Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced' -Name 'ShowSyncProviderNotifications' -Type DWord -Value 1 -Force -ErrorAction SilentlyContinue
+      Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager' -Name 'SubscribedContent-310093Enabled' -Type DWord -Value 1 -Force -ErrorAction SilentlyContinue
+      'OK'
+    `,
+    matchHardware: () => ({
+      recommended: true,
+      priority: 68,
+      reason: 'Работает без прав администратора; убирает лишние оверлеи и уведомления.',
+    }),
+  },
+  {
+    id: 'priv_onedrive_sync_off',
+    category: 'privacy',
+    title: 'Отключить фоновую синхронизацию OneDrive',
+    description: 'Запрещает личному клиенту OneDrive загружать и скачивать файлы в фоне во время игр — убирает скачки пинга и нагрузку на SSD.',
+    technicalDetail: 'HKCU\\Software\\Microsoft\\OneDrive → DisablePersonalSync = 1',
+    impact: 'high',
+    risk: 'safe',
+    requiresAdmin: false,
+    requiresReboot: false,
+    checkScript: `(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\OneDrive' -Name DisablePersonalSync -ErrorAction SilentlyContinue).DisablePersonalSync -eq 1`,
+    applyScript: `
+      $p = 'HKCU:\\Software\\Microsoft\\OneDrive'
+      if (!(Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+      Set-ItemProperty -Path $p -Name 'DisablePersonalSync' -Type DWord -Value 1 -Force
+      'OK'
+    `,
+    revertScript: `
+      $p = 'HKCU:\\Software\\Microsoft\\OneDrive'
+      if (Test-Path $p) { Set-ItemProperty -Path $p -Name 'DisablePersonalSync' -Type DWord -Value 0 -Force }
+      'OK'
+    `,
+    matchHardware: () => ({
+      recommended: true,
+      priority: 77,
+      reason: 'Избавляет от внезапных фризов SSD и забитого аплоада во время онлайн-игр.',
+    }),
+  },
+  {
+    id: 'input_csrss_high_prio',
+    category: 'input',
+    title: 'Повышенный приоритет подсистемы ввода (csrss)',
+    description: 'Назначает процессу csrss.exe высокий приоритет CPU и I/O, ускоряя обработку прерываний мыши, клавиатуры и оконных сообщений.',
+    technicalDetail: 'IFEO\\csrss.exe\\PerfOptions → CpuPriorityClass = 3, IoPriority = 3',
+    impact: 'high',
+    risk: 'moderate',
+    requiresAdmin: true,
+    requiresReboot: true,
+    checkScript: `
+      $p = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\csrss.exe\\PerfOptions' -ErrorAction SilentlyContinue
+      ($p.CpuPriorityClass -eq 3 -and $p.IoPriority -eq 3)
+    `,
+    applyScript: `
+      $p = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\csrss.exe\\PerfOptions'
+      if (!(Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+      Set-ItemProperty -Path $p -Name 'CpuPriorityClass' -Type DWord -Value 3 -Force
+      Set-ItemProperty -Path $p -Name 'IoPriority' -Type DWord -Value 3 -Force
+      'OK'
+    `,
+    revertScript: `
+      $p = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\csrss.exe\\PerfOptions'
+      if (Test-Path $p) { Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue }
+      'OK'
+    `,
+    matchHardware: () => ({
+      recommended: true,
+      priority: 85,
+      reason: 'Заметно стабилизирует отклик мыши и клавиатуры при высокой загрузке процессора.',
+    }),
+  },
 ];
 
 const BOOST_PRESETS = [
@@ -2124,16 +2527,21 @@ const BOOST_PRESETS = [
       'cpu_core_parking',
       'cpu_timer_bcd',
       'cpu_dpc_timer_resolution',
+      'cpu_mmcss_nolazy',
       'gpu_fso_disable',
       'gpu_windowed_opt',
       'gpu_game_dvr_off',
       'gpu_gamebar_writer_off',
+      'gpu_msi_mode',
       'net_nagle_off',
       'net_throttling_off',
       'net_adapter_eee_off',
+      'net_flow_control_off',
+      'net_lso_off',
       'net_tcp_heuristics_off',
       'input_mouse_raw',
       'input_mouse_queue_size',
+      'input_csrss_high_prio',
       'input_accessibility_keys',
       'input_keyboard_speed',
       'input_audio_ducking_off',
@@ -2142,7 +2550,7 @@ const BOOST_PRESETS = [
   {
     id: 'max_fps',
     title: 'Максимум FPS',
-    subtitle: 'Раскрытие частот CPU/GPU, HAGS, MPO, MMCSS, Flip Model и VRR',
+    subtitle: 'Раскрытие частот CPU/GPU, MSI Mode, HAGS, MPO, MMCSS и VRR',
     accent: 'sky',
     tag: '+FPS & 1% Low',
     tweakIds: [
@@ -2152,7 +2560,10 @@ const BOOST_PRESETS = [
       'cpu_power_throttling',
       'cpu_core_parking',
       'cpu_priority_separation',
+      'cpu_mmcss_nolazy',
       'pcie_link_state',
+      'gpu_msi_mode',
+      'gpu_nvidia_p0_power',
       'gpu_hags',
       'gpu_mpo_disable',
       'gpu_game_mode',
@@ -2168,7 +2579,7 @@ const BOOST_PRESETS = [
   {
     id: 'debloat',
     title: 'Чистая Windows',
-    subtitle: 'Отключение телеметрии, Copilot, фонового Edge и лишних служб',
+    subtitle: 'Отключение телеметрии, Copilot, OneDrive, Store и лишних служб',
     accent: 'emerald',
     tag: '−ОЗУ и фон',
     tweakIds: [
@@ -2178,7 +2589,9 @@ const BOOST_PRESETS = [
       'ram_memory_compression_off',
       'ram_page_combining_off',
       'ram_ndu_off',
+      'ram_bits_store_manual',
       'storage_wsearch_off',
+      'storage_defrag_sched_off',
       'storage_last_access',
       'storage_8dot3',
       'storage_mft_zone',
@@ -2189,6 +2602,8 @@ const BOOST_PRESETS = [
       'priv_services_trim',
       'priv_copilot_widgets',
       'priv_copilot_policy_off',
+      'priv_gamebar_tips_off',
+      'priv_onedrive_sync_off',
       'priv_edge_bg_off',
       'priv_error_reporting',
     ],
@@ -2199,7 +2614,7 @@ const BOOST_PRESETS = [
     subtitle: 'Все безопасные системные параметры разом',
     accent: 'amber',
     tag: 'Всё сразу',
-    tweakIds: TWEAKS.filter((t) => t.risk === 'safe' || t.id === 'gpu_fso_disable' || t.id === 'cpu_timer_bcd' || t.id === 'ram_ndu_off').map((t) => t.id),
+    tweakIds: TWEAKS.filter((t) => t.risk === 'safe' || t.id === 'gpu_fso_disable' || t.id === 'cpu_timer_bcd' || t.id === 'ram_ndu_off' || t.id === 'gpu_msi_mode' || t.id === 'input_csrss_high_prio').map((t) => t.id),
   },
 ];
 

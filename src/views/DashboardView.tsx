@@ -8,6 +8,27 @@ interface Props {
   onSmartBoost: () => void;
   onApplyIds: (ids: string[]) => void;
   onNavigate: (section: NavSection) => void;
+  onOpenSystemTab?: (sub: 'monitor' | 'tools') => void;
+}
+
+function barColor(pct: number): string {
+  if (pct >= 88) return 'var(--status-err)';
+  if (pct >= 72) return 'var(--status-warn)';
+  return 'var(--accent)';
+}
+
+function gpuTempColor(c: number | null | undefined): string {
+  if (c === null || c === undefined) return 'var(--text-primary)';
+  if (c >= 82) return 'var(--status-err)';
+  if (c >= 70) return 'var(--status-warn)';
+  return 'var(--text-primary)';
+}
+
+function pingStatusColor(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return 'var(--accent)';
+  if (ms > 85) return 'var(--status-err)';
+  if (ms > 45) return 'var(--status-warn)';
+  return 'var(--status-ok)';
 }
 
 export const DashboardView: React.FC<Props> = ({
@@ -16,6 +37,7 @@ export const DashboardView: React.FC<Props> = ({
   onSmartBoost,
   onApplyIds,
   onNavigate,
+  onOpenSystemTab,
 }) => {
   const { hardware, scores, insights, stats } = scan;
   const pendingInsights = insights.filter((i) => i.pendingCount > 0);
@@ -28,6 +50,18 @@ export const DashboardView: React.FC<Props> = ({
       ? `${hardware.display.width}×${hardware.display.height} ${hardware.display.refreshHz} Гц`
       : null,
   ].filter(Boolean).join(' · ');
+
+  const cpuPct = telemetry?.cpuPercent ?? 0;
+  const ramPct = telemetry?.ram.percent ?? 0;
+  const gpuUtil = telemetry?.gpu?.utilization ?? 0;
+  const gpuTemp = telemetry?.gpu?.temperature;
+  const vramUsedGb = telemetry?.gpu?.vramUsedMb ? (telemetry.gpu.vramUsedMb / 1024).toFixed(1) : null;
+  const vramTotalGb = telemetry?.gpu?.vramTotalMb ? Math.round(telemetry.gpu.vramTotalMb / 1024) : null;
+  const gpuPowerW = telemetry?.gpu?.powerW;
+  const pingMs = telemetry?.ping.cloudflareMs;
+  const pingPct = pingMs !== null && pingMs !== undefined ? Math.max(6, Math.min(100, Math.round((pingMs / 120) * 100))) : 0;
+  const jumpMonitor = () => (onOpenSystemTab ? onOpenSystemTab('monitor') : onNavigate('system'));
+  const jumpTools = () => (onOpenSystemTab ? onOpenSystemTab('tools') : onNavigate('system'));
 
   return (
     <div className="space-y-5 pb-8">
@@ -44,7 +78,9 @@ export const DashboardView: React.FC<Props> = ({
           </p>
           <div className="mt-4 max-w-sm space-y-1.5">
             <div className="flex items-center justify-between text-[12px] tabular">
-              <span style={{ color: 'var(--text-secondary)' }}>Состояние системы</span>
+              <span style={{ color: 'var(--text-secondary)' }}>
+                Активно {stats.appliedTweaks} из {stats.totalTweaks}
+              </span>
               <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {scores.overall}%
               </span>
@@ -67,53 +103,78 @@ export const DashboardView: React.FC<Props> = ({
         </div>
       </section>
 
-      {/* 2. Unified Hairline Telemetry Strip (replaces 4 generic boxes) */}
+      {/* 2. Unified Hairline Telemetry Strip with Micro-Bars & GPU Details */}
       <section className="telemetry-strip" aria-label="Живая телеметрия">
-        <button type="button" onClick={() => onNavigate('system')} className="telemetry-cell">
+        <button type="button" onClick={jumpMonitor} className="telemetry-cell">
           <div className="text-[11.5px] font-medium" style={{ color: 'var(--text-muted)' }}>Процессор</div>
           <div className="flex items-baseline gap-1 mt-1">
             <span className="text-[22px] font-bold tabular leading-none" style={{ color: 'var(--text-primary)' }}>
-              {telemetry?.cpuPercent ?? 0}
+              {cpuPct}
             </span>
             <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>%</span>
           </div>
+          <div className="text-[11px] mt-1.5 truncate tabular" style={{ color: 'var(--text-muted)' }}>
+            {hardware.cpu.cores}C / {hardware.cpu.threads}T{hardware.cpu.maxClockGhz ? ` · ${hardware.cpu.maxClockGhz} ГГц` : ''}
+          </div>
+          <div className="telemetry-bar-track">
+            <div className="telemetry-bar-fill" style={{ width: `${Math.max(4, cpuPct)}%`, background: barColor(cpuPct) }} />
+          </div>
         </button>
 
-        <button type="button" onClick={() => onNavigate('system')} className="telemetry-cell">
+        <button type="button" onClick={jumpMonitor} className="telemetry-cell">
           <div className="text-[11.5px] font-medium" style={{ color: 'var(--text-muted)' }}>Память ОЗУ</div>
           <div className="flex items-baseline gap-1.5 mt-1">
             <span className="text-[22px] font-bold tabular leading-none" style={{ color: 'var(--text-primary)' }}>
-              {telemetry?.ram.percent ?? 0}
+              {ramPct}
             </span>
-            <span className="text-[12px] tabular" style={{ color: 'var(--text-muted)' }}>
-              % {telemetry ? `· ${telemetry.ram.usedGb} ГБ` : ''}
-            </span>
+            <span className="text-[12px] tabular" style={{ color: 'var(--text-muted)' }}>%</span>
+          </div>
+          <div className="text-[11px] mt-1.5 truncate tabular" style={{ color: 'var(--text-muted)' }}>
+            {telemetry ? `${telemetry.ram.usedGb} / ${telemetry.ram.totalGb} ГБ` : `${hardware.ram.totalGb} ГБ`}
+          </div>
+          <div className="telemetry-bar-track">
+            <div className="telemetry-bar-fill" style={{ width: `${Math.max(4, ramPct)}%`, background: barColor(ramPct) }} />
           </div>
         </button>
 
-        <button type="button" onClick={() => onNavigate('system')} className="telemetry-cell">
+        <button type="button" onClick={jumpMonitor} className="telemetry-cell">
           <div className="text-[11.5px] font-medium" style={{ color: 'var(--text-muted)' }}>Видеокарта</div>
           <div className="flex items-baseline gap-1.5 mt-1">
-            <span className="text-[22px] font-bold tabular leading-none" style={{ color: 'var(--text-primary)' }}>
-              {telemetry?.gpu?.temperature !== null && telemetry?.gpu?.temperature !== undefined
-                ? `${telemetry.gpu.temperature}°`
-                : `${telemetry?.gpu?.utilization ?? 0}%`}
+            <span className="text-[22px] font-bold tabular leading-none" style={{ color: gpuTempColor(gpuTemp) }}>
+              {gpuTemp !== null && gpuTemp !== undefined ? `${gpuTemp}°` : `${gpuUtil}%`}
             </span>
             <span className="text-[12px] tabular" style={{ color: 'var(--text-muted)' }}>
-              {telemetry?.gpu?.utilization !== null && telemetry?.gpu?.utilization !== undefined
-                ? `· ${telemetry.gpu.utilization}%`
-                : ''}
+              {gpuTemp !== null && gpuTemp !== undefined ? `· ${gpuUtil}%` : ''}
             </span>
+          </div>
+          <div className="text-[11px] mt-1.5 truncate tabular" style={{ color: 'var(--text-muted)' }}>
+            {vramUsedGb && vramTotalGb
+              ? `${vramUsedGb}/${vramTotalGb} ГБ${gpuPowerW !== null && gpuPowerW !== undefined ? ` · ${gpuPowerW} Вт` : ''}`
+              : hardware.gpu.vramGb ? `${hardware.gpu.vramGb} ГБ VRAM` : hardware.gpu.shortName}
+          </div>
+          <div className="telemetry-bar-track">
+            <div className="telemetry-bar-fill" style={{ width: `${Math.max(4, gpuUtil)}%`, background: gpuTemp && gpuTemp >= 70 ? gpuTempColor(gpuTemp) : barColor(gpuUtil) }} />
           </div>
         </button>
 
-        <button type="button" onClick={() => onNavigate('system')} className="telemetry-cell">
+        <button type="button" onClick={jumpTools} className="telemetry-cell">
           <div className="text-[11.5px] font-medium" style={{ color: 'var(--text-muted)' }}>Пинг 1.1.1.1</div>
           <div className="flex items-baseline gap-1 mt-1">
-            <span className="text-[22px] font-bold tabular leading-none" style={{ color: 'var(--text-primary)' }}>
-              {telemetry?.ping.cloudflareMs ?? '—'}
+            <span
+              className="text-[22px] font-bold tabular leading-none"
+              style={{ color: pingMs !== null && pingMs !== undefined ? pingStatusColor(pingMs) : 'var(--text-primary)' }}
+            >
+              {pingMs ?? '—'}
             </span>
             <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>мс</span>
+          </div>
+          <div className="text-[11px] mt-1.5 truncate tabular" style={{ color: 'var(--text-muted)' }}>
+            {telemetry?.ping.googleMs !== null && telemetry?.ping.googleMs !== undefined
+              ? `8.8.8.8 · ${telemetry.ping.googleMs} мс`
+              : 'Нажмите для теста серверов'}
+          </div>
+          <div className="telemetry-bar-track">
+            <div className="telemetry-bar-fill" style={{ width: `${pingPct}%`, background: pingStatusColor(pingMs) }} />
           </div>
         </button>
       </section>

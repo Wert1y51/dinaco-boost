@@ -243,6 +243,8 @@ async function scanJunk() {
     nvidia_dxcache: { title: 'Кэш шейдеров NVIDIA DX', description: 'NVIDIA\\DXCache — может разрастаться на гигабайты', safe: true },
     nvidia_glcache: { title: 'Кэш шейдеров NVIDIA OpenGL', description: 'NVIDIA\\GLCache — старые профили игр', safe: true },
     amd_dxcache: { title: 'Кэш шейдеров AMD', description: 'AMD\\DxCache — кэш драйвера Radeon', safe: true },
+    discord_cache: { title: 'Кэш Discord', description: 'discord\\Cache_Data — временные картинки и медиа чатов', safe: true },
+    steam_htmlcache: { title: 'Кэш браузера Steam', description: 'Steam\\htmlcache — кэш магазина и оверлея', safe: true },
     crash_dumps: { title: 'Дампы сбоев программ', description: 'CrashDumps — отчёты о прошлых вылетах', safe: true },
   };
 

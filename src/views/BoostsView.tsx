@@ -68,6 +68,8 @@ export const BoostsView: React.FC<Props> = ({
   const [openInfo, setOpenInfo] = useState<string | null>(null);
 
   const tweakMap = useMemo(() => new Map(tweaks.map((t) => [t.id, t])), [tweaks]);
+  const appliedTotal = useMemo(() => tweaks.filter((t) => t.applied).length, [tweaks]);
+  const pendingRecIds = useMemo(() => tweaks.filter((t) => t.recommended && !t.applied).map((t) => t.id), [tweaks]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -134,7 +136,40 @@ export const BoostsView: React.FC<Props> = ({
       </section>
 
       {/* Clean Filter Bar */}
-      <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <section className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-[12.5px] tabular whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
+              Активно <strong style={{ color: 'var(--text-primary)' }}>{appliedTotal}</strong> из {tweaks.length}
+            </span>
+            {pendingRecIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onApplyIds(pendingRecIds)}
+                className="btn-mac-primary btn-sm shrink-0"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Применить рекомендуемые ({pendingRecIds.length})</span>
+              </button>
+            )}
+          </div>
+
+          <div className="relative w-full sm:w-64 shrink-0">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Поиск…"
+              className="w-full h-9 pl-9 pr-3 rounded-[10px] text-[12.5px] focus:outline-none"
+              style={{
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border-hairline)',
+                color: 'var(--text-primary)',
+              }}
+            />
+          </div>
+        </div>
+
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scroller">
           {CLEAN_CATS.map((tab) => {
             const act = activeCat === tab.id;
@@ -163,21 +198,6 @@ export const BoostsView: React.FC<Props> = ({
               </button>
             );
           })}
-        </div>
-
-        <div className="relative w-full lg:w-64 shrink-0">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Поиск…"
-            className="w-full h-9 pl-9 pr-3 rounded-[10px] text-[12.5px] focus:outline-none"
-            style={{
-              background: 'var(--bg-card)',
-              border: '1px solid var(--border-hairline)',
-              color: 'var(--text-primary)',
-            }}
-          />
         </div>
       </section>
 

@@ -68,7 +68,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [gameFocus, setGameFocus] = useState(false);
   const [gameFocusBusy, setGameFocusBusy] = useState(false);
-  const [appVersion, setAppVersion] = useState('1.0.0');
+  const [appVersion, setAppVersion] = useState('1.1.0');
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
 
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -275,6 +275,11 @@ export default function App() {
             pendingCount={scan.stats.recommendedPending}
             onRescan={runScan}
             isScanning={isScanning}
+            telemetry={telemetry}
+            onJumpSystem={(sub) => {
+              setSysSubTab(sub);
+              setNav('system');
+            }}
           />
 
           <div className="workspace">
@@ -305,6 +310,10 @@ export default function App() {
                       onSmartBoost={() => applyTweakBatch(scan.tweaks.filter((t) => t.recommended && !t.applied).map((t) => t.id))}
                       onApplyIds={(ids) => applyTweakBatch(ids.filter((id) => !scan.tweaks.find((t) => t.id === id)?.applied))}
                       onNavigate={setNav}
+                      onOpenSystemTab={(sub) => {
+                        setSysSubTab(sub);
+                        setNav('system');
+                      }}
                     />
                   )}
                   {nav === 'boosts' && (
