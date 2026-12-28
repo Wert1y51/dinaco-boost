@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#111622" />
+      <stop offset="100%" stop-color="#050608" />
+    </linearGradient>
+    <linearGradient id="dinacoGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00E5FF" />
+      <stop offset="55%" stop-color="#0095FF" />
+      <stop offset="100%" stop-color="#0052D4" />
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00D4FF" stop-opacity="0.9" />
+      <stop offset="50%" stop-color="#007CF0" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#10E588" stop-opacity="0.65" />
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bgGrad)" stroke="#1E293B" stroke-width="2" />
+  <circle cx="128" cy="128" r="88" fill="none" stroke="url(#ringGrad)" stroke-width="4" stroke-dasharray="180 42 90 36" stroke-linecap="round" />
+  <circle cx="128" cy="128" r="70" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1.5" />
+  <!-- Geometric precision turbine / D-bolt emblem -->
+  <path d="M90 66 H134 C172 66 196 92 196 128 C196 164 172 190 134 190 H90 Z M116 92 V164 H132 C156 164 169 149 169 128 C169 107 156 92 132 92 Z" fill="url(#dinacoGrad)" />
+  <path d="M138 78 L112 130 H136 L120 178 L164 118 H139 Z" fill="#FFFFFF" fill-opacity="0.94" />
+  <circle cx="192" cy="64" r="6" fill="#10E588" />
+</svg>
