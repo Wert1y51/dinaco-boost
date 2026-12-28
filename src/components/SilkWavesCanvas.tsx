@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 
-export type DinacoTheme = 'liquid' | 'eclipse' | 'glacier' | 'oled';
+export type DinacoTheme = 'liquid' | 'glacier';
 
 export interface ThemeMeta {
   id: DinacoTheme;
@@ -21,28 +21,12 @@ export const THEME_CATALOG: ThemeMeta[] = [
     isLight: false,
   },
   {
-    id: 'eclipse',
-    name: 'Solar Eclipse',
-    desc: 'Спокойное сияние затмения',
-    swatch: 'linear-gradient(135deg, #040307 0%, #3b0d14 48%, #f97316 80%, #fde68a 100%)',
-    isWave: true,
-    isLight: false,
-  },
-  {
     id: 'glacier',
     name: 'Glacier Pearl',
     desc: 'Светлые мягкие волны',
     swatch: 'linear-gradient(135deg, #e0f2fe 0%, #f4f8fc 52%, #7dd3fc 84%, #0284c7 100%)',
     isWave: true,
     isLight: true,
-  },
-  {
-    id: 'oled',
-    name: 'Pure OLED',
-    desc: 'Чистый чёрный · 0% GPU',
-    swatch: 'linear-gradient(135deg, #000000 0%, #0b0d12 72%, #38bdf8 100%)',
-    isWave: false,
-    isLight: false,
   },
 ];
 
@@ -138,48 +122,7 @@ const FS_LIQUID = COMMON_HEADER + `
   }
 `;
 
-// 2. SOLAR ECLIPSE — Calm pitch-dark eclipse disk + soft amber corona + smooth cursor shift
-const FS_ECLIPSE = COMMON_HEADER + `
-  void main() {
-    vec2 uv = vUv;
-    float aspect = uRes.x / max(1.0, uRes.y);
-    vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
-    vec2 pUv = uPointer * 0.5 + 0.5;
-    vec2 center = vec2(0.16, -0.04) + (pUv - 0.5) * 0.12;
-    vec2 d = p - center;
-    float r = length(d);
-    float ang = atan(d.y, d.x);
-
-    float orbR = 0.255;
-
-    // Gentle low-frequency solar plasma
-    float plasma = fbm(vec2(ang * 1.8 + uTime * 0.11, r * 4.2 - uTime * 0.18));
-    float flare = 0.72 + 0.34 * plasma;
-
-    float edgeDist = max(0.0, r - orbR);
-    float ring = exp(-edgeDist * 18.0) * flare;
-    float halo = exp(-edgeDist * 3.8) * (0.72 + 0.22 * sin(ang * 2.0 - uTime * 0.16));
-    float rim = smoothstep(orbR + 0.014, orbR - 0.004, r) * smoothstep(orbR - 0.012, orbR + 0.003, r);
-
-    vec3 col = vec3(0.016, 0.010, 0.020);
-    vec3 cCore = vec3(1.00, 0.84, 0.52);
-    vec3 cMid  = vec3(0.92, 0.38, 0.14);
-    vec3 cDeep = vec3(0.50, 0.07, 0.15);
-
-    vec3 corona = mix(cDeep, cMid, clamp(halo * 1.2, 0.0, 1.0));
-    corona = mix(corona, cCore, clamp(ring * 0.95, 0.0, 1.0));
-    col += corona * (halo * 0.45 + ring * 0.62);
-    col += vec3(1.0, 0.90, 0.72) * rim * 0.55;
-
-    float mask = smoothstep(orbR - 0.007, orbR + 0.007, r);
-    col = mix(vec3(0.012, 0.008, 0.014), col, mask);
-
-    col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0;
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
-  }
-`;
-
-// 3. GLACIER PEARL (Light) — Calm pearl-white silk waves + delicate cobalt contours + soft cursor lift
+// 2. GLACIER PEARL (Light) — Calm pearl-white silk waves + delicate cobalt contours + soft cursor lift
 const FS_GLACIER = COMMON_HEADER + `
   void main() {
     vec2 uv = vUv;
@@ -216,7 +159,6 @@ const FS_GLACIER = COMMON_HEADER + `
 
 const FRAG_MAP: Partial<Record<DinacoTheme, string>> = {
   liquid: FS_LIQUID,
-  eclipse: FS_ECLIPSE,
   glacier: FS_GLACIER,
 };
 
