@@ -86,7 +86,7 @@ interface Props {
   onBoostLaunch: (game: GameItem) => Promise<void>;
   onAddCustomGame: () => Promise<void>;
   onApplyRecommendedTweaks: (ids: string[]) => void;
-  onNotify: (type: 'success' | 'error' | 'info', text: string) => void;
+  onNotify: (type: 'success' | 'error' | 'warning' | 'info', text: string) => void;
 }
 
 export const GamesView: React.FC<Props> = ({
@@ -349,7 +349,7 @@ export const GamesView: React.FC<Props> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={handleApply} disabled={busy} className="btn-mac-primary btn-sm">
+                <button type="button" onClick={handleApply} disabled={busy || !effectiveExe} className="btn-mac-primary btn-sm">
                   <Check className="w-3.5 h-3.5" />
                   <span>{busy ? 'Сохранение…' : 'Сохранить настройки игры'}</span>
                 </button>

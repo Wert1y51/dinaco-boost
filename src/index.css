@@ -159,9 +159,6 @@ html[data-theme="glacier"] .wave-bg { opacity: 1; }
   background: var(--bg-app);
 }
 html[data-theme="liquid"] .app-shell,
-html[data-theme="aurora"] .app-shell,
-html[data-theme="eclipse"] .app-shell,
-html[data-theme="horizon"] .app-shell,
 html[data-theme="glacier"] .app-shell { background: transparent; }
 
 /* ==================== BOOT VEIL ==================== */

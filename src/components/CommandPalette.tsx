@@ -332,7 +332,7 @@ export const CommandPalette: React.FC<Props> = ({
               }}
             >
               <span>↑↓ навигация · Enter выполнить</span>
-              <span>Ctrl+1–5 разделы</span>
+              <span>Ctrl+1–6 разделы</span>
             </div>
           </motion.div>
         </motion.div>

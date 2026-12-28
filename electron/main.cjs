@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const { isAdmin, escapePSString } = require('./engine/psRunner.cjs');
 const { performFullScan, scanTweakStates, computeScores, buildSmartInsights, scanJunk, scanStartup } = require('./engine/scanner.cjs');
 const { applyTweaks, revertTweaks, revertAll, createRestorePoint, cleanJunk, toggleStartupItem, trimRam, toggleGameFocus, getHistory } = require('./engine/tweakEngine.cjs');
@@ -12,6 +12,21 @@ const { TWEAKS, getPublicTweakMeta } = require('./engine/tweaksCatalog.cjs');
 
 let mainWindow = null;
 let lastHardware = null;
+
+function getAppVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+    return pkg.version || '1.2.0';
+  } catch {
+    return '1.2.0';
+  }
+}
+
+function sendToWindow(channel, data) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, data);
+  }
+}
 
 const verifyLaunch = process.argv.includes('--verify-launch');
 
@@ -54,10 +69,10 @@ function createWindow() {
   }
 
   mainWindow.on('maximize', () => {
-    mainWindow?.webContents.send('win:maximized', true);
+    sendToWindow('win:maximized', true);
   });
   mainWindow.on('unmaximize', () => {
-    mainWindow?.webContents.send('win:maximized', false);
+    sendToWindow('win:maximized', false);
   });
 
   const devUrl = process.env.VITE_DEV_SERVER_URL;
@@ -78,6 +93,10 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  toggleGameFocus(false).catch(() => {});
 });
 
 // Helper to refresh only tweak states after apply/revert
@@ -131,19 +150,27 @@ ipcMain.handle('app:relaunchAsAdmin', async () => {
   const escapedExe = escapePSString(exePath);
   let psCmd;
   if (app.isPackaged) {
-    psCmd = `Start-Process -FilePath '${escapedExe}' -Verb RunAs`;
+    psCmd = `try { Start-Process -FilePath '${escapedExe}' -Verb RunAs -PassThru -ErrorAction Stop | Out-Null; exit 0 } catch { exit 1 }`;
   } else {
     const appDir = path.resolve(__dirname, '..').replace(/[\\/]+$/, '');
     const escapedDir = escapePSString(appDir);
-    psCmd = `Start-Process -FilePath '${escapedExe}' -ArgumentList '.' -WorkingDirectory '${escapedDir}' -Verb RunAs`;
+    psCmd = `try { Start-Process -FilePath '${escapedExe}' -ArgumentList '.' -WorkingDirectory '${escapedDir}' -Verb RunAs -PassThru -ErrorAction Stop | Out-Null; exit 0 } catch { exit 1 }`;
   }
-  spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
-  }).unref();
-  setTimeout(() => app.quit(), 400);
-  return { ok: true };
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCmd],
+      { windowsHide: true, timeout: 60000 },
+      (err) => {
+        if (err) {
+          resolve({ ok: false, canceled: true });
+          return;
+        }
+        resolve({ ok: true });
+        setTimeout(() => app.quit(), 300);
+      }
+    );
+  });
 });
 
 ipcMain.handle('app:openExternal', async (_, url) => {
@@ -172,7 +199,7 @@ async function attachGameIcons(games) {
 // ===== Full Scan =====
 ipcMain.handle('system:scan', async () => {
   const data = await performFullScan((prog) => {
-    mainWindow?.webContents.send('scan:progress', prog);
+    sendToWindow('scan:progress', prog);
   });
   await attachGameIcons(data.games);
   lastHardware = data.hardware;
@@ -182,7 +209,7 @@ ipcMain.handle('system:scan', async () => {
 // ===== Tweaks =====
 ipcMain.handle('tweaks:apply', async (_, tweakIds) => {
   const result = await applyTweaks(tweakIds, (prog) => {
-    mainWindow?.webContents.send('tweak:progress', prog);
+    sendToWindow('tweak:progress', prog);
   });
   const updated = await refreshTweakStates();
   return { ...result, updated };
@@ -190,7 +217,7 @@ ipcMain.handle('tweaks:apply', async (_, tweakIds) => {
 
 ipcMain.handle('tweaks:revert', async (_, tweakIds) => {
   const result = await revertTweaks(tweakIds, (prog) => {
-    mainWindow?.webContents.send('tweak:progress', prog);
+    sendToWindow('tweak:progress', prog);
   });
   const updated = await refreshTweakStates();
   return { ...result, updated };
@@ -198,7 +225,7 @@ ipcMain.handle('tweaks:revert', async (_, tweakIds) => {
 
 ipcMain.handle('tweaks:revertAll', async () => {
   const result = await revertAll((prog) => {
-    mainWindow?.webContents.send('tweak:progress', prog);
+    sendToWindow('tweak:progress', prog);
   });
   const updated = await refreshTweakStates();
   return { ...result, updated };
@@ -217,7 +244,7 @@ ipcMain.handle('tweaks:exportProfile', async (_, profileData) => {
   if (canceled || !filePath) return { ok: false, canceled: true };
   fs.writeFileSync(filePath, JSON.stringify({
     app: 'Dinaco Boost',
-    version: '1.0.0',
+    version: getAppVersion(),
     exportedAt: new Date().toISOString(),
     ...profileData,
   }, null, 2), 'utf8');
@@ -314,21 +341,11 @@ ipcMain.handle('process:kill', async (_, pid) => {
 
 // ===== Auto-Updates (GitHub Releases) =====
 ipcMain.handle('app:getVersion', () => {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
-    return pkg.version || '1.0.0';
-  } catch {
-    return '1.0.0';
-  }
+  return getAppVersion();
 });
 
 ipcMain.handle('updater:check', async () => {
-  let ver = '1.0.0';
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
-    if (pkg.version) ver = pkg.version;
-  } catch {}
-  return checkForUpdates(ver);
+  return checkForUpdates(getAppVersion());
 });
 
 ipcMain.handle('updater:install', async (_, downloadUrl) => {

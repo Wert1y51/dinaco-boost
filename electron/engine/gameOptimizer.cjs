@@ -948,6 +948,7 @@ async function discoverGames(hardware) {
         iconKey: prof.id,
         exePath,
         exeName: path.basename(exePath),
+        launchExe: d.launchExe || null,
         launchUri,
         launchOptions: prof.launchOptions,
         fpsGainEstimate: prof.fpsGainEstimate,
@@ -972,6 +973,7 @@ async function discoverGames(hardware) {
         source: d.source,
         exePath,
         exeName: path.basename(exePath),
+        launchExe: d.launchExe || null,
         launchUri: d.launchUri || (d.source === 'Steam' && d.appId ? `steam://rungameid/${d.appId}` : null),
         launchOptions: '',
         fpsGainEstimate: '+8–20% плавности',
@@ -1087,18 +1089,26 @@ async function revertGame(payload) {
 }
 
 async function boostAndLaunch(payload) {
-  const { exePath, launchUri } = payload || {};
+  const { exePath, launchExe, launchUri } = payload || {};
   // Trim RAM safely & set active scheme before launching
   const { trimRam } = require('./tweakEngine.cjs');
   const ramRes = await trimRam();
 
   let launched = false;
   if (launchUri) {
-    spawn('cmd.exe', ['/c', 'start', '', launchUri], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-    launched = true;
-  } else if (exePath && fs.existsSync(exePath)) {
-    spawn(exePath, [], { cwd: path.dirname(exePath), detached: true, stdio: 'ignore' }).unref();
-    launched = true;
+    try {
+      const { shell } = require('electron');
+      await shell.openExternal(launchUri);
+      launched = true;
+    } catch {
+      launched = false;
+    }
+  } else {
+    const targetExe = launchExe && fs.existsSync(launchExe) ? launchExe : exePath;
+    if (targetExe && fs.existsSync(targetExe)) {
+      spawn(targetExe, [], { cwd: path.dirname(targetExe), detached: true, stdio: 'ignore' }).unref();
+      launched = true;
+    }
   }
 
   return {

@@ -68,7 +68,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [gameFocus, setGameFocus] = useState(false);
   const [gameFocusBusy, setGameFocusBusy] = useState(false);
-  const [appVersion, setAppVersion] = useState('1.1.0');
+  const [appVersion, setAppVersion] = useState('1.2.0');
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
 
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -238,7 +238,10 @@ export default function App() {
 
   const handleRelaunchAdmin = async () => {
     notify('info', 'Запрос прав администратора Windows…');
-    await window.dinaco.relaunchAsAdmin();
+    const res = await window.dinaco.relaunchAsAdmin();
+    if (res && res.canceled) {
+      notify('info', 'Запуск от имени администратора отменён');
+    }
   };
 
   const handleToggleGameFocus = useCallback(async () => {
@@ -307,7 +310,11 @@ export default function App() {
                     <DashboardView
                       scan={scan}
                       telemetry={telemetry}
-                      onSmartBoost={() => applyTweakBatch(scan.tweaks.filter((t) => t.recommended && !t.applied).map((t) => t.id))}
+                      onSmartBoost={() => {
+                        const todo = scan.tweaks.filter((t) => t.recommended && !t.applied).map((t) => t.id);
+                        if (todo.length === 0) runScan();
+                        else applyTweakBatch(todo);
+                      }}
                       onApplyIds={(ids) => applyTweakBatch(ids.filter((id) => !scan.tweaks.find((t) => t.id === id)?.applied))}
                       onNavigate={setNav}
                       onOpenSystemTab={(sub) => {
@@ -340,7 +347,7 @@ export default function App() {
                         notify('info', 'Оптимизации игры сброшены');
                       }}
                       onBoostLaunch={async (game: GameItem) => {
-                        const res = await window.dinaco.boostAndLaunch({ exePath: game.exePath, launchUri: game.launchUri });
+                        const res = await window.dinaco.boostAndLaunch({ exePath: game.exePath, launchExe: game.launchExe, launchUri: game.launchUri });
                         notify(res.ok ? 'success' : 'warning', res.message);
                       }}
                       onAddCustomGame={async () => {
@@ -505,7 +512,7 @@ export default function App() {
           }}
           games={scan.games}
           onLaunchGame={async (game) => {
-            const res = await window.dinaco.boostAndLaunch({ exePath: game.exePath, launchUri: game.launchUri });
+            const res = await window.dinaco.boostAndLaunch({ exePath: game.exePath, launchExe: game.launchExe, launchUri: game.launchUri });
             notify(res.ok ? 'success' : 'warning', res.message);
           }}
           tweaks={scan.tweaks}

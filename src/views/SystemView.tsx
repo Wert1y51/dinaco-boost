@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, RefreshCw, Trash2, XCircle, ShieldCheck, Activity } from 'lucide-react';
 import { Sparkline } from '../components/Sparkline';
@@ -44,6 +44,20 @@ export const SystemView: React.FC<Props> = ({
   const [includeRecycle, setIncludeRecycle] = useState(false);
   const [cleaning, setCleaning] = useState(false);
   const [trimming, setTrimming] = useState(false);
+
+  useEffect(() => {
+    setSelected((prev) => {
+      const validIds = new Set(junk.items.map((i) => i.id));
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+      }
+      for (const item of junk.items) {
+        if (!prev.has(item.id) && item.sizeMb > 0) next.add(item.id);
+      }
+      return next;
+    });
+  }, [junk.items]);
 
   // Server Ping Matrix state
   const [pingResults, setPingResults] = useState<ServerPingResult[] | null>(null);

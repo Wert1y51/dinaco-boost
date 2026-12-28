@@ -159,7 +159,9 @@ async function revertTweaks(tweakIds, onProgress) {
     const start = Date.now();
     const res = await runPS(tweak.revertScript, { timeout: 20000 });
     const durationMs = Date.now() - start;
-    const ok = res.ok;
+    const errText = `${res.stderr || ''}\n${res.stdout || ''}`.toLowerCase();
+    const denied = errText.includes('access is denied') || errText.includes('отказано в доступе') || errText.includes('err::');
+    const ok = res.ok && !denied;
 
     const r = {
       tweakId: id,

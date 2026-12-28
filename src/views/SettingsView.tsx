@@ -49,6 +49,7 @@ export const SettingsView: React.FC<Props> = ({
   const [creatingRp, setCreatingRp] = useState(false);
   const [checkingUpd, setCheckingUpd] = useState(false);
   const [installingUpd, setInstallingUpd] = useState(false);
+  const appliedIds = new Set(tweaks.filter((t) => t.applied).map((t) => t.id));
 
   return (
     <div className="space-y-7 pb-8">
@@ -254,7 +255,7 @@ export const SettingsView: React.FC<Props> = ({
                     {new Date(h.timestamp).toLocaleString('ru-RU')}
                   </div>
                 </div>
-                {h.action === 'apply' && h.tweakId && (
+                {h.action === 'apply' && h.tweakId && appliedIds.has(h.tweakId) && (
                   <button type="button" onClick={() => onRevertOne(h.tweakId!)} className="btn-mac-ghost btn-sm shrink-0">
                     <Undo2 className="w-3 h-3" /> Откатить
                   </button>

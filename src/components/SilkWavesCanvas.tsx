@@ -171,6 +171,7 @@ export const SilkWavesCanvas: React.FC<Props> = ({ theme, perfMode }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const themeRef = useRef<DinacoTheme>(theme);
   const perfRef = useRef<boolean>(perfMode);
+  const controlsRef = useRef<{ draw: () => void; startLoop: () => void; stopLoop: () => void } | null>(null);
   themeRef.current = theme;
   perfRef.current = perfMode;
 
@@ -196,7 +197,7 @@ export const SilkWavesCanvas: React.FC<Props> = ({ theme, perfMode }) => {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-    const programs = new Map<DinacoTheme, { prog: WebGLProgram; aPos: number; locs: Record<string, WebGLUniformLocation | null> }>();
+    const programs = new Map<DinacoTheme, { prog: WebGLProgram; fs: WebGLShader; aPos: number; locs: Record<string, WebGLUniformLocation | null> }>();
 
     const getProgram = (t: DinacoTheme) => {
       if (programs.has(t)) return programs.get(t)!;
@@ -208,17 +209,26 @@ export const SilkWavesCanvas: React.FC<Props> = ({ theme, perfMode }) => {
       gl.compileShader(fs);
       if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
         console.warn('Shader error:', t, gl.getShaderInfoLog(fs));
+        gl.deleteShader(fs);
         return null;
       }
       const prog = gl.createProgram();
-      if (!prog) return null;
+      if (!prog) {
+        gl.deleteShader(fs);
+        return null;
+      }
       gl.attachShader(prog, vs);
       gl.attachShader(prog, fs);
       gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        gl.deleteProgram(prog);
+        gl.deleteShader(fs);
+        return null;
+      }
 
       const entry = {
         prog,
+        fs,
         aPos: gl.getAttribLocation(prog, 'aPos'),
         locs: {
           uTime: gl.getUniformLocation(prog, 'uTime'),
@@ -233,6 +243,7 @@ export const SilkWavesCanvas: React.FC<Props> = ({ theme, perfMode }) => {
     };
 
     let rafId = 0;
+    let running = false;
     let lastTime = performance.now();
     let elapsed = 4.2;
     const ptr = { tx: 0, ty: 0, x: 0, y: 0, vel: 0 };
@@ -270,6 +281,11 @@ export const SilkWavesCanvas: React.FC<Props> = ({ theme, perfMode }) => {
     };
 
     const loop = (now: number) => {
+      if (!running || perfRef.current) {
+        running = false;
+        rafId = 0;
+        return;
+      }
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
@@ -280,29 +296,68 @@ export const SilkWavesCanvas: React.FC<Props> = ({ theme, perfMode }) => {
         ptr.vel = ptr.vel * 0.88 + Math.min(1.5, spd * 4.0) * 0.12;
         ptr.x += dx * Math.min(1, dt * 5.0);
         ptr.y += dy * Math.min(1, dt * 5.0);
-        if (!perfRef.current) elapsed += dt;
+        elapsed += dt;
         draw();
       }
       rafId = requestAnimationFrame(loop);
     };
 
+    const startLoop = () => {
+      if (running || perfRef.current) return;
+      running = true;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+    };
+
+    const stopLoop = () => {
+      running = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    controlsRef.current = { draw, startLoop, stopLoop };
+
+    const onResize = () => {
+      resize();
+      draw();
+    };
+
     const onMove = (e: MouseEvent) => {
+      if (perfRef.current) return;
       ptr.tx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
       ptr.ty = -((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1);
     };
 
     resize();
     draw();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', onResize);
     window.addEventListener('mousemove', onMove, { passive: true });
-    rafId = requestAnimationFrame(loop);
+    if (!perfRef.current) startLoop();
 
     return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
+      stopLoop();
+      controlsRef.current = null;
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('mousemove', onMove);
+      for (const entry of programs.values()) {
+        gl.deleteProgram(entry.prog);
+        gl.deleteShader(entry.fs);
+      }
+      programs.clear();
+      gl.deleteShader(vs);
+      if (buf) gl.deleteBuffer(buf);
     };
   }, []);
+
+  useEffect(() => {
+    const ctrl = controlsRef.current;
+    if (!ctrl) return;
+    ctrl.draw();
+    if (perfMode) ctrl.stopLoop();
+    else ctrl.startLoop();
+  }, [theme, perfMode]);
 
   return (
     <div className="wave-bg" aria-hidden="true">

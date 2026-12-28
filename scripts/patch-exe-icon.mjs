@@ -16,7 +16,7 @@ await rcedit(exePath, {
     InternalName: 'Dinaco Boost',
     OriginalFilename: 'Dinaco Boost.exe',
   },
-  'file-version': '1.1.0',
-  'product-version': '1.1.0',
+  'file-version': '1.2.0',
+  'product-version': '1.2.0',
 });
 console.log('Successfully embedded Dinaco Boost icon and metadata!');

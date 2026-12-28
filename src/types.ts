@@ -156,6 +156,7 @@ export interface GameItem {
   iconDataUrl?: string | null;
   exePath: string | null;
   exeName: string;
+  launchExe?: string | null;
   launchUri: string | null;
   launchOptions: string;
   fpsGainEstimate: string;
@@ -303,7 +304,7 @@ declare global {
       isMaximized: () => Promise<boolean>;
       onMaximized: (cb: (val: boolean) => void) => () => void;
       getAdminStatus: () => Promise<{ isAdmin: boolean }>;
-      relaunchAsAdmin: () => Promise<{ ok: boolean }>;
+      relaunchAsAdmin: () => Promise<{ ok: boolean; canceled?: boolean }>;
       openExternal: (url: string) => Promise<void>;
       scanSystem: () => Promise<ScanResult>;
       onScanProgress: (cb: (data: ScanProgress) => void) => () => void;
@@ -322,7 +323,7 @@ declare global {
       revertGame: (payload: { exePath: string | null; exeName: string }) => Promise<any>;
       pickGameExe: () => Promise<{ ok: boolean; canceled?: boolean; exePath?: string }>;
       addCustomGame: (entry: { name: string; exePath: string; genre?: string }) => Promise<{ ok: boolean; games: GameItem[] }>;
-      boostAndLaunch: (payload: { exePath: string | null; launchUri: string | null }) => Promise<{ ok: boolean; ramFreedMb: number; message: string }>;
+      boostAndLaunch: (payload: { exePath: string | null; launchExe?: string | null; launchUri: string | null }) => Promise<{ ok: boolean; ramFreedMb: number; message: string }>;
       getTelemetry: (includeProcesses?: boolean) => Promise<TelemetrySnapshot>;
       pingServers: () => Promise<ServerPingResult[]>;
       toggleGameFocus: (enable: boolean) => Promise<{ ok: boolean; active: boolean; ramFreedMb: number; dnsFlushed?: boolean }>;
