@@ -63,4 +63,5 @@ contextBridge.exposeInMainWorld('dinaco', {
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
   installUpdate: (downloadUrl) => ipcRenderer.invoke('updater:install', downloadUrl),
+  rebootToBios: () => ipcRenderer.invoke('app:rebootToBios'),
 });

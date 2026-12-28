@@ -14,6 +14,7 @@ import {
   CornerDownLeft,
   Check,
   Radio,
+  AlertTriangle,
 } from 'lucide-react';
 import { THEME_CATALOG, type DinacoTheme } from './SilkWavesCanvas';
 import type { GameItem, NavSection, TweakItem } from '../types';
@@ -114,7 +115,8 @@ export const CommandPalette: React.FC<Props> = ({
       { id: 'nav_games', group: 'Разделы', label: 'Мои игры', hint: 'Ctrl+3', icon: Gamepad2, run: () => onNavigate('games') },
       { id: 'nav_sys', group: 'Разделы', label: 'Система', hint: 'Ctrl+4', icon: Cpu, run: () => onNavigate('system') },
       { id: 'nav_hw', group: 'Разделы', label: 'Паспорт железа', hint: 'Система → Железо', icon: Cpu, run: () => onNavigate('system', 'hardware') },
-      { id: 'nav_set', group: 'Разделы', label: 'Настройки', hint: 'Ctrl+5', icon: Settings, run: () => onNavigate('settings') },
+      { id: 'nav_bios', group: 'Разделы', label: 'Оптимизация BIOS', hint: 'Ctrl+5 · Осторожно', icon: AlertTriangle, run: () => onNavigate('bios') },
+      { id: 'nav_set', group: 'Разделы', label: 'Настройки', hint: 'Ctrl+6', icon: Settings, run: () => onNavigate('settings') },
     ];
 
     for (const g of games) {

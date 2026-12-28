@@ -2069,6 +2069,47 @@ const TWEAKS = [
       reason: 'Шаги и звуки в игре всегда слышно на 100% громкости при общении в Discord.',
     }),
   },
+  {
+    id: 'bios_vbs_hvci_off',
+    category: 'cpu',
+    title: 'Отключить VBS и изоляцию ядра (HVCI)',
+    description: 'Выключает виртуализацию безопасности Windows (VBS/HVCI) и гипервизор на старте ОС. Может дать +5–15% FPS и заметно снизить задержку на игровых ПК. Снижает уровень изоляции системы.',
+    technicalDetail: 'DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity\\Enabled=0 && bcdedit /set hypervisorlaunchtype off',
+    impact: 'critical',
+    risk: 'advanced',
+    requiresAdmin: true,
+    requiresReboot: true,
+    checkScript: `
+      $dg = Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity' -Name Enabled -ErrorAction SilentlyContinue
+      $b = (bcdedit /enum '{current}') -join ' '
+      (($dg.Enabled -eq 0) -or ($b -match 'hypervisorlaunchtype\\s+Off'))
+    `,
+    applyScript: `
+      $p = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity'
+      if (!(Test-Path $p)) { New-Item -Path $p -Force | Out-Null }
+      Set-ItemProperty -Path $p -Name 'Enabled' -Type DWord -Value 0 -Force
+      $dg = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard'
+      if (!(Test-Path $dg)) { New-Item -Path $dg -Force | Out-Null }
+      Set-ItemProperty -Path $dg -Name 'EnableVirtualizationBasedSecurity' -Type DWord -Value 0 -Force
+      bcdedit /set hypervisorlaunchtype off | Out-Null
+      'OK'
+    `,
+    revertScript: `
+      $p = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard\\Scenarios\\HypervisorEnforcedCodeIntegrity'
+      if (Test-Path $p) { Set-ItemProperty -Path $p -Name 'Enabled' -Type DWord -Value 1 -Force }
+      $dg = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\DeviceGuard'
+      if (Test-Path $dg) { Set-ItemProperty -Path $dg -Name 'EnableVirtualizationBasedSecurity' -Type DWord -Value 1 -Force }
+      bcdedit /set hypervisorlaunchtype auto | Out-Null
+      'OK'
+    `,
+    matchHardware: (hw) => ({
+      recommended: !!hw.flags?.vbsEnabled,
+      priority: hw.flags?.vbsEnabled ? 84 : 20,
+      reason: hw.flags?.vbsEnabled
+        ? 'На вашем ПК сейчас активна VBS — отключение освободит резерв производительности CPU в играх.'
+        : 'Дополнительный уровень безопасности (можно оставить включённым, если FPS устраивает).',
+    }),
+  },
 ];
 
 const BOOST_PRESETS = [

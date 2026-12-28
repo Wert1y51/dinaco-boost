@@ -21,6 +21,7 @@ const TITLES: Record<NavSection, string> = {
   boosts: 'Оптимизации',
   games: 'Мои игры',
   system: 'Система',
+  bios: 'Оптимизация BIOS',
   settings: 'Настройки',
 };
 

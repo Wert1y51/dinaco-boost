@@ -1,4 +1,4 @@
-export type NavSection = 'dashboard' | 'boosts' | 'games' | 'system' | 'settings';
+export type NavSection = 'dashboard' | 'boosts' | 'games' | 'system' | 'bios' | 'settings';
 
 export interface BoostPreset {
   id: string;
@@ -330,6 +330,7 @@ declare global {
       getAppVersion: () => Promise<string>;
       checkForUpdates: () => Promise<UpdateInfo>;
       installUpdate: (downloadUrl: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
+      rebootToBios: () => Promise<{ ok: boolean; needsAdmin?: boolean; message?: string; error?: string }>;
     };
   }
 }

@@ -11,6 +11,7 @@ import { DashboardView } from './views/DashboardView';
 import { BoostsView } from './views/BoostsView';
 import { GamesView } from './views/GamesView';
 import { SystemView, type SystemSubTab } from './views/SystemView';
+import { BiosView } from './views/BiosView';
 import { SettingsView } from './views/SettingsView';
 import { useSmoothScroll } from './hooks/useSmoothScroll';
 import type {
@@ -104,7 +105,8 @@ export default function App() {
       '2': 'boosts',
       '3': 'games',
       '4': 'system',
-      '5': 'settings',
+      '5': 'bios',
+      '6': 'settings',
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -404,6 +406,17 @@ export default function App() {
                           notify('error', res.error || 'Не удалось завершить процесс');
                         }
                       }}
+                    />
+                  )}
+                  {nav === 'bios' && (
+                    <BiosView
+                      hardware={scan.hardware}
+                      tweaks={scan.tweaks}
+                      isAdmin={scan.isAdmin}
+                      onApplyIds={applyTweakBatch}
+                      onRevertIds={revertTweakBatch}
+                      onRelaunchAdmin={handleRelaunchAdmin}
+                      onNotify={notify}
                     />
                   )}
                   {nav === 'settings' && (

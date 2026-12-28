@@ -339,3 +339,24 @@ ipcMain.handle('updater:install', async (_, downloadUrl) => {
   }
   return res;
 });
+
+ipcMain.handle('app:rebootToBios', async () => {
+  const admin = await isAdmin(true);
+  if (!admin) {
+    return {
+      ok: false,
+      needsAdmin: true,
+      error: 'Для перезагрузки в BIOS/UEFI требуются права администратора.',
+    };
+  }
+  try {
+    spawn('shutdown.exe', ['/r', '/fw', '/t', '3'], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    }).unref();
+    return { ok: true, message: 'ПК перезагрузится в BIOS/UEFI через 3 секунды…' };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Не удалось запланировать перезагрузку в UEFI' };
+  }
+});

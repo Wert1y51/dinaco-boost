@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { LayoutGrid, Zap, Gamepad2, Cpu, Settings, RefreshCw } from 'lucide-react';
+import { LayoutGrid, Zap, Gamepad2, Cpu, AlertTriangle, Settings, RefreshCw } from 'lucide-react';
 import { DinacoLogo } from './DinacoLogo';
 import type { NavSection } from '../types';
 
@@ -12,11 +12,12 @@ interface Props {
   isScanning: boolean;
 }
 
-const ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+const ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentType<{ className?: string }>; isWarning?: boolean }> = [
   { id: 'dashboard', label: 'Обзор', icon: LayoutGrid },
   { id: 'boosts', label: 'Оптимизации', icon: Zap },
   { id: 'games', label: 'Мои игры', icon: Gamepad2 },
   { id: 'system', label: 'Система', icon: Cpu },
+  { id: 'bios', label: 'Оптимизация BIOS', icon: AlertTriangle, isWarning: true },
   { id: 'settings', label: 'Настройки', icon: Settings },
 ];
 
@@ -64,7 +65,12 @@ export const Sidebar: React.FC<Props> = ({ active, onChange, pendingCount, onRes
                   className="nav-active-pill"
                 />
               )}
-              <span className="nav-icon-wrap"><Icon className="w-[17px] h-[17px]" /></span>
+              <span
+                className="nav-icon-wrap"
+                style={item.isWarning ? { color: 'var(--status-warn)' } : undefined}
+              >
+                <Icon className="w-[17px] h-[17px]" />
+              </span>
               <span className="nav-label">{item.label}</span>
               {item.id === 'boosts' && pendingCount > 0 && (
                 <span className="nav-pill">{pendingCount}</span>
